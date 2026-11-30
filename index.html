@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>임대장부</title>
+<base target="_top">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;800&family=IBM+Plex+Sans+KR:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<script>
+/* GitHub Pages 등 앱스 스크립트 밖에서 열 때 쓰는 주소.
+   앱스 스크립트 [배포 > 웹 앱] 의 URL(…/exec)을 따옴표 안에 붙여 넣으세요.
+   앱스 스크립트 웹 앱 주소로 직접 열 때는 비워 둬도 돼요. */
+window.LEDGER_API_URL = "";
+</script>
+<style>
+/* Layout: brick building facade on the left (each unit is a window), unit ledger panel on the right, lease calendar below */
+:root{
+  --bg:#eef1f3; --surface:#ffffff; --surface-2:#f5f6f7; --ink:#1f2328; --ink-2:#5b636b; --line:#d9dde1;
+  --brick:#a65a3f; --brick-2:#8f4b33; --mortar:#c98a6f; --sky:#dfe7ec; --ground:#9aa3a8; --concrete:#c9cdd0;
+  --win:#fbfaf7; --accent:#2f5d8a; --accent-ink:#ffffff;
+  --ok:#2e7d4f; --ok-bg:#e3f2e8; --warn:#a86400; --warn-bg:#fbefd9; --late:#b3261e; --late-bg:#fbe3e1; --idle:#6b737a; --idle-bg:#eceff1; --notice:#6a4fb0; --notice-bg:#ede8f8;
+  --f-display:"Gothic A1","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --f-body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --f-num:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#15181b; --surface:#1e2226; --surface-2:#252a2f; --ink:#e8eaec; --ink-2:#a3abb2; --line:#343a40;
+  --brick:#7e4431; --brick-2:#663726; --mortar:#8f5a45; --sky:#1b2329; --ground:#3a4146; --concrete:#4a5056;
+  --win:#262b30; --accent:#7fb0e0; --accent-ink:#0f1a24;
+  --ok:#7fd3a0; --ok-bg:#1f3428; --warn:#f0b65a; --warn-bg:#3a2d17; --late:#f08a82; --late-bg:#3d201e; --idle:#a3abb2; --idle-bg:#2a2f34; --notice:#b9a6f0; --notice-bg:#2c2640;
+  color-scheme:dark}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-top:calc(20px + env(safe-area-inset-top,0px));padding-bottom:calc(48px + env(safe-area-inset-bottom,0px))}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0}
+.num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;cursor:pointer}
+button:disabled{cursor:default;opacity:.6}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,tr:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 12px;font-size:14px;font-weight:500}
+.btn:hover{background:var(--surface-2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{color:var(--late);border-color:var(--late)}
+.btn.small{padding:4px 9px;font-size:13px}
+
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}
+.top h1{font-size:28px;font-weight:800;letter-spacing:-.01em}
+.top .sub{color:var(--ink-2);font-size:14px}
+.top .actions{display:flex;gap:8px;flex-wrap:wrap}
+.note{color:var(--ink-2);font-size:14px}
+
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.stat .k{font-size:12px;color:var(--ink-2);letter-spacing:.04em}
+.stat .v{font-family:var(--f-display);font-weight:800;font-size:22px}
+.stat .v small{font-size:13px;font-weight:600;color:var(--ink-2);margin-left:4px}
+
+.main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:20px;align-items:start}
+@media (max-width:860px){.main{grid-template-columns:minmax(0,1fr)}}
+
+.scene{background:linear-gradient(var(--sky),var(--bg));border-radius:14px;padding:22px 18px 0;border:1px solid var(--line);overflow:hidden}
+.bld{max-width:540px;margin:0 auto;position:relative}
+.roof{height:26px;margin:0 -10px;background:var(--concrete);border-radius:4px 4px 0 0;position:relative;border-bottom:3px solid var(--brick-2)}
+.roof .tank{position:absolute;right:18%;bottom:26px;width:54px;height:30px;background:var(--concrete);border-radius:6px 6px 0 0;border:1px solid var(--line)}
+.roof .sign{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-family:var(--f-display);font-weight:800;font-size:13px;color:var(--ink);white-space:nowrap;max-width:90%;overflow:hidden;text-overflow:ellipsis}
+.facade{background-color:var(--brick);
+  background-image:repeating-linear-gradient(0deg,transparent 0 11px,var(--mortar) 11px 12px),
+    repeating-linear-gradient(90deg,transparent 0 23px,var(--brick-2) 23px 24px);
+  padding:8px 10px;display:flex;flex-direction:column;gap:8px}
+.floor{display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px;align-items:stretch}
+.flabel{font-family:var(--f-num);font-size:12px;color:#fff;background:rgba(0,0,0,.28);border-radius:4px;display:flex;align-items:center;justify-content:center}
+.units{display:grid;gap:8px;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.unit{background:var(--win);border:3px solid var(--concrete);border-radius:4px;padding:8px 8px 7px;text-align:left;display:flex;flex-direction:column;gap:3px;min-height:92px;position:relative;transition:transform .12s}
+.unit:hover{transform:translateY(-1px)}
+.unit[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.unit .no{font-family:var(--f-display);font-weight:800;font-size:18px;line-height:1}
+.unit .who{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.unit .terms{font-size:12px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.unit .lamp{position:absolute;top:8px;right:8px;width:10px;height:10px;border-radius:50%}
+.unit.vacant{background:repeating-linear-gradient(135deg,var(--win) 0 8px,var(--surface-2) 8px 16px)}
+@media (max-width:480px){.unit{padding:6px 5px;min-height:84px}.unit .no{font-size:15px}.unit .terms{display:none}.unit .chip{font-size:11px;padding:1px 5px}.floor{grid-template-columns:24px minmax(0,1fr);gap:5px}.units{gap:5px}.facade{padding:6px}}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;border-radius:999px;padding:1px 8px;white-space:nowrap;width:max-content;max-width:100%}
+.s-ok{color:var(--ok);background:var(--ok-bg)} .l-ok{background:var(--ok)}
+.s-notice{color:var(--notice);background:var(--notice-bg)} .l-notice{background:var(--notice)}
+.s-warn{color:var(--warn);background:var(--warn-bg)} .l-warn{background:var(--warn)}
+.s-late{color:var(--late);background:var(--late-bg)} .l-late{background:var(--late)}
+.s-idle{color:var(--idle);background:var(--idle-bg)} .l-idle{background:var(--idle)}
+.pilotis{height:64px;background:var(--concrete);display:flex;align-items:flex-end;justify-content:space-between;padding:0 10px;position:relative}
+.pilotis .pillar{width:16px;height:100%;background:var(--brick-2)}
+.pilotis .lbl{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:12px;color:var(--ink-2);white-space:nowrap}
+.ground{height:14px;background:var(--ground);margin:0 -40px}
+.legend{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:12px 0 14px}
+
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.panel-head h2{font-size:26px;font-weight:800}
+.panel-head .row{display:flex;gap:6px;flex-wrap:wrap}
+.sect-t{font-size:12px;font-weight:600;letter-spacing:.06em;color:var(--ink-2);margin-bottom:6px}
+.cur{border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;background:var(--surface-2)}
+.cur .full{grid-column:1/-1}
+.kv .k{font-size:12px;color:var(--ink-2)}
+.kv .v{font-weight:600;overflow-wrap:anywhere}
+.cur .name{font-family:var(--f-display);font-weight:800;font-size:20px}
+.dday{font-family:var(--f-display);font-weight:800;font-size:20px}
+.pay{display:flex;flex-wrap:wrap;gap:6px}
+.pay button{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:4px 8px;font-size:12px;font-family:var(--f-num)}
+.pay button.paid{background:var(--ok-bg);color:var(--ok);border-color:var(--ok)}
+.pay button.unpaid{background:var(--late-bg);color:var(--late);border-color:var(--late)}
+.cur .foot{display:flex;gap:6px;flex-wrap:wrap}
+
+.gantt{position:relative;height:46px;border-radius:6px;background:var(--surface-2);border:1px solid var(--line);overflow:hidden}
+.gantt .seg{position:absolute;top:8px;height:18px;border-radius:3px;font-size:11px;color:#fff;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:18px}
+.gantt .tick{position:absolute;bottom:2px;font-size:10px;color:var(--ink-2);font-family:var(--f-num);transform:translateX(-50%)}
+.gantt .tline{position:absolute;top:0;bottom:16px;width:1px;background:var(--line)}
+.gantt .now{position:absolute;top:0;bottom:0;width:2px;background:var(--late)}
+.seg-c0{background:#2f5d8a}.seg-c1{background:#7a5a2f}.seg-c2{background:#3d7a5c}.seg-c3{background:#7a3f6a}.seg-c4{background:#5a6470}
+
+.hist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.hist li{display:grid;grid-template-columns:88px minmax(0,1fr) auto;gap:10px;padding:10px 0;border-top:1px solid var(--line);align-items:start}
+.hist li:first-child{border-top:0}
+.hist .d{font-family:var(--f-num);font-size:12px;color:var(--ink-2);padding-top:2px}
+.hist .t{font-weight:600}
+.hist .m{font-size:13px;color:var(--ink-2);overflow-wrap:anywhere}
+@media (max-width:480px){.hist li{grid-template-columns:72px minmax(0,1fr) auto;gap:8px}}
+.empty{color:var(--ink-2);font-size:14px;padding:8px 0;margin:0}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card h2{font-size:18px;margin-bottom:4px}
+.tbl-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:14px}
+th{font-size:12px;font-weight:600;color:var(--ink-2);text-align:left;padding:8px;border-bottom:1px solid var(--line);letter-spacing:.03em}
+td{padding:9px 8px;border-bottom:1px solid var(--line)}
+tr.click{cursor:pointer} tr.click:hover td{background:var(--surface-2)}
+td.r,th.r{text-align:right}
+
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);padding:0;width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 40px)}
+dialog::backdrop{background:rgba(10,14,18,.45)}
+dialog form{padding:20px;display:flex;flex-direction:column;gap:14px}
+dialog h3{font-size:20px}
+.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.fgrid .full{grid-column:1/-1}
+@media (max-width:480px){.fgrid{grid-template-columns:minmax(0,1fr)}}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink-2);font-weight:500}
+label.f input,label.f select,label.f textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+label.f textarea{min-height:70px;resize:vertical}
+label.chk{display:flex;gap:8px;align-items:center;font-size:14px}
+.hint{font-size:12px;color:var(--ink-2)}
+.dlg-foot{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.dlg-foot .r{display:flex;gap:8px;margin-left:auto}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:50;max-width:calc(100vw - 32px)}
+
+.login{min-height:70vh;display:flex;align-items:center;justify-content:center}
+.login form{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:24px;width:min(380px,100%);display:flex;flex-direction:column;gap:14px}
+.login h1{font-size:24px;font-weight:800}
+.login .err{color:var(--late);font-size:14px;margin:0;min-height:1.2em}
+.busy{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:12px;color:var(--ink-2);z-index:40}
+@media (prefers-reduced-motion:reduce){.unit{transition:none}}
+</style>
+</head>
+<body>
+
+<section class="login" id="login" hidden>
+  <form id="fLogin">
+    <h1 id="loginTitle">임대장부</h1>
+    <p class="note" style="margin:0">가족 비밀번호를 넣어 주세요.</p>
+    <label class="f">비밀번호<input id="pinInput" type="password" inputmode="numeric" autocomplete="current-password" required></label>
+    <label class="chk"><input type="checkbox" id="pinRemember" checked> 이 기기에서 기억하기</label>
+    <p class="err" id="loginErr" role="alert"></p>
+    <button class="btn primary" type="submit" id="loginBtn">열기</button>
+  </form>
+</section>
+
+<div class="busy" id="busy" hidden>저장 중…</div>
+
+<div class="wrap" id="app" hidden>
+  <header class="top">
+    <div>
+      <h1 id="bname">임대장부</h1>
+      <div class="sub" id="baddr"></div>
+    </div>
+    <div class="actions">
+      <button class="btn" id="btnRefresh" type="button">새로고침</button>
+      <button class="btn" id="btnSettings" type="button">건물 설정</button>
+      <button class="btn" id="btnLogout" type="button">잠그기</button>
+      <button class="btn primary" id="btnNewLease" type="button">새 계약 등록</button>
+    </div>
+  </header>
+  <div id="status" class="note" hidden></div>
+
+  <section class="stats" id="stats" aria-label="요약"></section>
+
+  <section class="main">
+    <div class="scene">
+      <div class="bld" id="bld"></div>
+      <div class="legend">
+        <span class="chip s-ok">거주중</span>
+        <span class="chip s-notice">갱신 통지기간</span>
+        <span class="chip s-warn">만기 60일 이내</span>
+        <span class="chip s-late">만기 지남</span>
+        <span class="chip s-idle">공실</span>
+      </div>
+    </div>
+    <aside class="panel" id="panel" aria-live="polite"></aside>
+  </section>
+
+  <section class="card">
+    <h2>만기 일정</h2>
+    <p class="note" style="margin:0 0 10px">임대인은 만기 6개월 전부터 2개월 전까지 갱신 거절이나 조건 변경을 알려야 해요. 이 기간에 들어온 세대는 보라색으로 표시돼요.</p>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>호수</th><th>임차인</th><th>조건</th><th>계약기간</th><th class="r">남은 기간</th><th>상태</th></tr></thead>
+      <tbody id="calBody"></tbody>
+    </table></div>
+  </section>
+</div>
+
+<dialog id="dlgLease"><form id="fLease" method="dialog">
+  <h3 id="fLeaseTitle">새 계약 등록</h3>
+  <div class="fgrid">
+    <label class="f">호수<select id="lUnit" required></select></label>
+    <label class="f">계약 형태<select id="lKind"><option>월세</option><option>전세</option><option>반전세</option></select></label>
+    <label class="f">임차인 이름<input id="lTenant" required autocomplete="off"></label>
+    <label class="f">연락처<input id="lPhone" autocomplete="off" inputmode="tel"></label>
+    <label class="f">보증금 (만원)<input id="lDeposit" type="number" min="0" step="1" inputmode="numeric"></label>
+    <label class="f">월세 (만원)<input id="lRent" type="number" min="0" step="0.1" inputmode="decimal"></label>
+    <label class="f">관리비 (만원)<input id="lFee" type="number" min="0" step="0.1" inputmode="decimal"></label>
+    <label class="f">월세 입금일 (매월)<input id="lPayDay" type="number" min="1" max="31" inputmode="numeric"></label>
+    <label class="f">계약 시작일<input id="lStart" type="date" required></label>
+    <label class="f">계약 만료일<input id="lEnd" type="date" required></label>
+    <label class="f">퇴거일 (나간 경우만)<input id="lOut" type="date"></label>
+    <label class="chk full"><input type="checkbox" id="lRenew"> 계약갱신청구권을 써서 연장한 계약</label>
+    <label class="f full">메모<textarea id="lMemo" placeholder="특약, 반려동물, 주차 등"></textarea></label>
+  </div>
+  <div class="dlg-foot">
+    <button class="btn danger" type="button" id="lDelete" hidden>이 계약 삭제</button>
+    <div class="r"><button class="btn" type="button" data-close>취소</button><button class="btn primary" type="submit">저장</button></div>
+  </div>
+</form></dialog>
+
+<dialog id="dlgEvent"><form id="fEvent" method="dialog">
+  <h3 id="fEventTitle">기록 추가</h3>
+  <div class="fgrid">
+    <label class="f">호수<select id="eUnit" required></select></label>
+    <label class="f">날짜<input id="eDate" type="date" required></label>
+    <label class="f">종류<select id="eKind"><option>수리</option><option>민원</option><option>입금</option><option>연락</option><option>기타</option></select></label>
+    <label class="f">금액 (만원, 선택)<input id="eAmount" type="number" min="0" step="0.1" inputmode="decimal"></label>
+    <label class="f full">내용<textarea id="eText" required placeholder="예: 욕실 수전 교체, 업체 OO설비"></textarea></label>
+  </div>
+  <div class="dlg-foot">
+    <button class="btn danger" type="button" id="eDelete" hidden>이 기록 삭제</button>
+    <div class="r"><button class="btn" type="button" data-close>취소</button><button class="btn primary" type="submit">저장</button></div>
+  </div>
+</form></dialog>
+
+<dialog id="dlgOut"><form id="fOut" method="dialog">
+  <h3>퇴거 처리</h3>
+  <p class="note" id="outDesc" style="margin:0"></p>
+  <label class="f">퇴거일<input id="oDate" type="date" required></label>
+  <label class="f">메모 (보증금 반환, 원상복구 등)<textarea id="oMemo"></textarea></label>
+  <div class="dlg-foot"><div class="r"><button class="btn" type="button" data-close>취소</button><button class="btn primary" type="submit">퇴거 처리</button></div></div>
+</form></dialog>
+
+<dialog id="dlgSet"><form id="fSet" method="dialog">
+  <h3>건물 설정</h3>
+  <label class="f">건물 이름<input id="sName" autocomplete="off"></label>
+  <label class="f">주소 (선택)<input id="sAddr" autocomplete="off"></label>
+  <label class="f">건물 정보 (선택)<input id="sInfo" autocomplete="off" placeholder="예: 지상 6층 · 14세대 · 2011년 사용승인"></label>
+  <label class="f">층별 구성<textarea id="sLayout" style="min-height:170px;font-family:var(--f-num)"></textarea></label>
+  <p class="hint" style="margin:0">한 줄에 한 층씩, 위층부터 적어 주세요. 예: <span class="num">5층: 501, 502</span> · 세대가 없는 층은 <span class="num">1층: 필로티 주차장</span> · 반지하는 <span class="num">B1층: B01</span></p>
+  <div class="dlg-foot"><div class="r"><button class="btn" type="button" data-close>취소</button><button class="btn primary" type="submit">저장</button></div></div>
+</form></dialog>
+
+<script>
+(function(){
+"use strict";
+const DEFAULT_CONFIG={name:"임대장부",address:"",info:"",layout:[{floor:"2",units:["201","202"]},{floor:"1",units:["101","102"]}]};
+const S={config:DEFAULT_CONFIG,leases:[],events:[],selected:null,autoPicked:false,pin:null};
+const $=id=>document.getElementById(id);
+
+/* ---------- 서버 연결 ---------- */
+const inGAS=typeof google!=="undefined"&&google.script&&google.script.run;
+function api(fn,...args){
+  const all=[S.pin,...args];
+  if(inGAS)return new Promise((res,rej)=>{google.script.run.withSuccessHandler(res).withFailureHandler(e=>rej(new Error(String(e&&e.message||e))))[fn](...all);});
+  const url=window.LEDGER_API_URL;
+  if(!url)return Promise.reject(new Error("NO_API_URL"));
+  return fetch(url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({fn,args:all})})
+    .then(r=>{if(!r.ok)throw new Error("NETWORK");return r.json();})
+    .then(j=>{if(!j.ok)throw new Error(j.error||"SERVER");return j.data;});}
+function errCode(e){const m=String(e&&e.message||e);for(const c of ["BAD_PIN","LOCKED","NO_SETUP","NO_API_URL","NOT_FOUND"])if(m.indexOf(c)>=0)return c;return "OTHER";}
+const ERR={BAD_PIN:"비밀번호가 맞지 않아요.",LOCKED:"비밀번호를 여러 번 틀려서 10분 동안 잠겼어요. 잠시 후 다시 시도해 주세요.",
+  NO_SETUP:"구글 시트 준비가 안 됐어요. 앱스 스크립트에서 setup 함수를 한 번 실행해 주세요.",
+  NO_API_URL:"서버 주소가 비어 있어요. Index.html 위쪽의 LEDGER_API_URL에 앱스 스크립트 웹 앱 주소를 넣어 주세요.",
+  NOT_FOUND:"다른 기기에서 이미 지운 항목이에요. 새로고침했어요.",
+  OTHER:"서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요."};
+
+const store={get(){try{return localStorage.getItem("ledgerPin");}catch(e){return null;}},
+  set(v){try{v?localStorage.setItem("ledgerPin",v):localStorage.removeItem("ledgerPin");}catch(e){}}};
+
+function h(tag,attrs,...kids){const el=document.createElement(tag);
+  if(attrs)for(const k in attrs){const v=attrs[k];if(v==null||v===false)continue;
+    if(k==="class")el.className=v;else if(k==="style")el.setAttribute("style",v);
+    else if(k.startsWith("on"))el.addEventListener(k.slice(2),v);else el.setAttribute(k,v===true?"":v);}
+  for(const c of kids.flat()){if(c==null||c===false)continue;el.append(c instanceof Node?c:document.createTextNode(String(c)));}
+  return el;}
+
+/* ---------- 날짜·금액 ---------- */
+const today=new Date();today.setHours(0,0,0,0);
+function pd(s){if(!s||!/^\d{4}-\d{2}-\d{2}$/.test(s))return null;const[y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d);}
+function iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function dots(s){return s?s.replace(/-/g,"."):"";}
+function ym(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");}
+function daysTo(s){const d=pd(s);return d?Math.round((d-today)/864e5):null;}
+const curYM=ym(today);
+function man(n){n=Number(n)||0;if(n>=10000){const e=Math.floor(n/10000),r=Math.round(n%10000);return e+"억"+(r?" "+r.toLocaleString("ko-KR")+"만":"");}return n.toLocaleString("ko-KR")+"만";}
+function terms(l){const dep=Number(l.deposit)||0,rent=Number(l.rent)||0;
+  if(l.kind==="전세")return "전세 "+man(dep);
+  return "보증금 "+man(dep)+" / 월 "+man(rent);}
+function shortTerms(l){const dep=Number(l.deposit)||0,rent=Number(l.rent)||0;
+  if(l.kind==="전세")return "전세 "+(dep>=10000?(dep/10000).toFixed(dep%10000?1:0)+"억":dep.toLocaleString()+"만");
+  return (l.kind==="반전세"?"반전세 ":"월세 ")+dep.toLocaleString()+"/"+rent;}
+
+/* ---------- 상태 ---------- */
+function unitsAll(){return S.config.layout.flatMap(f=>f.units||[]);}
+function currentLease(u){const act=S.leases.filter(l=>l.unit===u&&!l.movedOut);act.sort((a,b)=>(b.start||"").localeCompare(a.start||""));return act[0]||null;}
+function statusOf(l){if(!l)return{c:"idle",t:"공실"};const d=daysTo(l.end);
+  if(d==null)return{c:"ok",t:"거주중"};
+  if(d<0)return{c:"late",t:"만기 "+(-d)+"일 지남"};
+  if(d<=60)return{c:"warn",t:"만기 D-"+d};
+  if(d<=183)return{c:"notice",t:"통지기간 D-"+d};
+  return{c:"ok",t:"거주중"};}
+function remain(d){if(d==null)return"";if(d<0)return(-d)+"일 지남";const mo=Math.floor(d/30.4);return mo>=1?"약 "+mo+"개월 ("+d+"일)":d+"일";}
+function isMonthly(l){return l&&l.kind!=="전세"&&Number(l.rent)>0;}
+
+/* ---------- 그리기 ---------- */
+function render(){renderHeader();renderStats();renderBuilding();renderPanel();renderCalendar();}
+function renderHeader(){$("bname").textContent=S.config.name||"임대장부";
+  $("baddr").textContent=[S.config.address,S.config.info,"오늘 "+dots(iso(today))+" 기준"].filter(Boolean).join(" · ");
+  document.title=(S.config.name||"")+" 임대장부";}
+function renderStats(){const units=unitsAll();let occ=0,soon=0,late=0,due=0,paid=0,dueN=0,paidN=0,dep=0;
+  for(const u of units){const l=currentLease(u);if(!l)continue;occ++;dep+=Number(l.deposit)||0;const d=daysTo(l.end);
+    if(d!=null&&d<0)late++;else if(d!=null&&d<=183)soon++;
+    if(isMonthly(l)){const r=(Number(l.rent)||0);due+=r;dueN++;if(l.paid&&l.paid[curYM]){paid+=r;paidN++;}}}
+  $("stats").replaceChildren(
+    stat("세대",occ+" / "+units.length,"입주"),
+    stat("공실",units.length-occ,"세대"),
+    stat("만기 6개월 이내",soon,late?"· 지남 "+late:"세대"),
+    stat((today.getMonth()+1)+"월 월세 입금",paidN+" / "+dueN,man(paid)+" / "+man(due)),
+    stat("보증금 합계",man(dep),""));
+  function stat(k,v,s){return h("div",{class:"stat"},h("div",{class:"k"},k),h("div",{class:"v"},String(v),s?h("small",null,s):null));}}
+function renderBuilding(){const kids=[h("div",{class:"roof"},h("span",{class:"tank","aria-hidden":"true"}),h("span",{class:"sign"},S.config.name||""))];
+  const fac=h("div",{class:"facade"});let pil=null;
+  S.config.layout.forEach((f,i)=>{const isLast=i===S.config.layout.length-1;
+    if(!(f.units&&f.units.length)){
+      if(isLast){pil=h("div",{class:"pilotis"},h("span",{class:"pillar"}),h("span",{class:"pillar"}),h("span",{class:"pillar"}),h("span",{class:"lbl"},(f.floor?f.floor+"층 · ":"")+(f.label||"")));return;}
+      fac.append(h("div",{class:"floor"},h("div",{class:"flabel"},f.floor+"F"),h("div",{class:"units"},h("div",{class:"unit",style:"min-height:44px;justify-content:center;color:var(--ink-2);font-size:13px"},f.label||""))));return;}
+    const row=h("div",{class:"units"});
+    f.units.forEach(u=>{const l=currentLease(u),st=statusOf(l);
+      row.append(h("button",{type:"button",class:"unit"+(l?"":" vacant"),"aria-pressed":S.selected===u?"true":"false","aria-label":u+"호 "+(l?l.tenant:"공실")+" "+st.t,onclick:()=>select(u)},
+        h("span",{class:"lamp l-"+st.c,"aria-hidden":"true"}),
+        h("span",{class:"no"},u),
+        h("span",{class:"who"},l?l.tenant:"공실"),
+        h("span",{class:"terms"},l?shortTerms(l):lastOutText(u)),
+        h("span",{class:"chip s-"+st.c},st.t)));});
+    fac.append(h("div",{class:"floor"},h("div",{class:"flabel"},(f.floor||"")+"F"),row));});
+  kids.push(fac);if(pil)kids.push(pil);kids.push(h("div",{class:"ground"}));$("bld").replaceChildren(...kids);}
+function lastOutText(u){const p=S.leases.filter(l=>l.unit===u&&l.movedOut).sort((a,b)=>b.movedOut.localeCompare(a.movedOut))[0];
+  if(!p)return"입주 기록 없음";const d=-daysTo(p.movedOut);return "비어있은 지 "+d+"일";}
+
+function select(u){S.selected=u;renderBuilding();renderPanel();
+  if(window.matchMedia("(max-width:860px)").matches)$("panel").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"});}
+
+function renderPanel(){const p=$("panel");const u=S.selected;
+  if(!u){p.replaceChildren(h("div",{class:"panel-head"},h("h2",null,"호수를 눌러 보세요")),
+    h("p",{class:"empty"},"건물 그림에서 호수를 누르면 지금 사는 분의 계약 내용, 월세 입금 여부, 그동안 거쳐 간 세입자와 수리 기록이 여기에 나와요. 처음이라면 오른쪽 위 ‘새 계약 등록’으로 계약을 넣어 주세요."));return;}
+  const l=currentLease(u),st=statusOf(l);
+  const head=h("div",{class:"panel-head"},h("div",null,h("h2",null,u+"호"),h("span",{class:"chip s-"+st.c},st.t)),
+    h("div",{class:"row"},
+      h("button",{class:"btn small",type:"button",onclick:()=>openEvent(null,u)},"기록 추가"),
+      h("button",{class:"btn small primary",type:"button",onclick:()=>openLease(null,u)},"새 계약")));
+  const kids=[head];
+  if(l){const d=daysTo(l.end);
+    const card=h("div",{class:"cur"},
+      h("div",{class:"kv full"},h("div",{class:"k"},"현재 임차인"),h("div",{class:"name"},l.tenant||"-"),l.phone?h("div",{class:"num",style:"font-size:13px;color:var(--ink-2)"},l.phone):null),
+      kv("조건",terms(l)+(Number(l.fee)?" · 관리비 "+man(l.fee):"")),
+      kv("계약 형태",l.kind+(l.renewed?" · 갱신청구권 사용":"")),
+      kv("계약기간",dots(l.start)+" ~ "+dots(l.end)),
+      h("div",{class:"kv"},h("div",{class:"k"},"만기까지"),h("div",{class:"dday",style:"color:var(--"+(st.c==="idle"?"ink":st.c)+")"},d==null?"-":(d<0?"+"+(-d)+"일":"D-"+d))),
+      l.memo?h("div",{class:"kv full"},h("div",{class:"k"},"메모"),h("div",{class:"v",style:"font-weight:400;white-space:pre-wrap"},l.memo)):null);
+    if(isMonthly(l))card.append(h("div",{class:"kv full"},h("div",{class:"k"},"월세 입금 확인"+(l.payDay?" (매월 "+l.payDay+"일)":"")+" · 눌러서 표시"),payRow(l)));
+    card.append(h("div",{class:"foot full"},
+      h("button",{class:"btn small",type:"button",onclick:()=>openLease(l)},"계약 수정"),
+      h("button",{class:"btn small",type:"button",onclick:()=>openOut(l)},"퇴거 처리"),
+      h("button",{class:"btn small",type:"button",onclick:()=>renewFrom(l)},"재계약 등록")));
+    kids.push(h("div",null,h("div",{class:"sect-t"},"지금 계약"),card));
+  } else kids.push(h("div",null,h("div",{class:"sect-t"},"지금 계약"),h("p",{class:"empty"},"공실이에요. "+lastOutText(u)+".")));
+  kids.push(h("div",null,h("div",{class:"sect-t"},"거주 타임라인"),gantt(u)));
+  kids.push(h("div",null,h("div",{class:"sect-t"},"전체 이력"),history(u)));
+  p.replaceChildren(...kids);
+  function kv(k,v){return h("div",{class:"kv"},h("div",{class:"k"},k),h("div",{class:"v"},v));}}
+
+function payRow(l){const s=pd(l.start)||today;let d=new Date(Math.max(new Date(s.getFullYear(),s.getMonth(),1),new Date(today.getFullYear(),today.getMonth()-5,1)));
+  const row=h("div",{class:"pay"});
+  while(d<=today){const k=ym(d),paid=!!(l.paid&&l.paid[k]);const past=k<curYM||(k===curYM&&(!l.payDay||today.getDate()>=Number(l.payDay)));
+    row.append(h("button",{type:"button",class:paid?"paid":(past?"unpaid":""),"aria-pressed":paid?"true":"false",title:paid?"입금 확인됨":"미확인",
+      onclick:()=>togglePaid(l,k)},(d.getMonth()+1)+"월 "+(paid?"✓":past?"미입금":"예정")));
+    d=new Date(d.getFullYear(),d.getMonth()+1,1);}
+  return row;}
+
+function gantt(u){const ls=S.leases.filter(l=>l.unit===u&&pd(l.start)).sort((a,b)=>a.start.localeCompare(b.start));
+  if(!ls.length)return h("p",{class:"empty"},"아직 계약 기록이 없어요.");
+  const t0=new Date(pd(ls[0].start).getFullYear(),0,1);
+  let tEnd=today;for(const l of ls){const e=pd(l.movedOut)||pd(l.end);if(e&&e>tEnd)tEnd=e;}
+  const t1=new Date(tEnd.getFullYear()+1,0,1);const span=t1-t0;const pct=d=>((d-t0)/span*100);
+  const g=h("div",{class:"gantt",role:"img","aria-label":u+"호 거주 타임라인"});
+  const years=t1.getFullYear()-t0.getFullYear();const step=years>8?2:1;
+  for(let y=t0.getFullYear();y<=t1.getFullYear();y+=step){const x=pct(new Date(y,0,1));
+    g.append(h("span",{class:"tline",style:"left:"+x+"%"}));if((x<97&&x>0)||y===t0.getFullYear())g.append(h("span",{class:"tick",style:"left:"+Math.max(x,4)+"%"},"'"+String(y).slice(2)));}
+  const names=[...new Set(ls.map(l=>l.tenant))];
+  for(const l of ls){const a=pd(l.start),b=pd(l.movedOut)||pd(l.end);if(!b)continue;
+    const L=pct(a),W=Math.max(pct(b)-L,.8);
+    g.append(h("span",{class:"seg seg-c"+(names.indexOf(l.tenant)%5),style:"left:"+L+"%;width:"+W+"%",title:l.tenant+" "+dots(l.start)+"~"+dots(l.movedOut||l.end)},l.tenant));}
+  g.append(h("span",{class:"now",style:"left:"+pct(today)+"%",title:"오늘"}));
+  return g;}
+
+function history(u){const items=[];
+  for(const l of S.leases.filter(x=>x.unit===u)){items.push({date:l.start,kind:"lease",l});if(l.movedOut)items.push({date:l.movedOut,kind:"out",l});}
+  for(const e of S.events.filter(x=>x.unit===u))items.push({date:e.date,kind:"event",e});
+  items.sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+  if(!items.length)return h("p",{class:"empty"},"기록이 없어요. 수리, 민원, 연락 내용을 ‘기록 추가’로 남겨 두면 여기에 쌓여요.");
+  const ul=h("ul",{class:"hist"});
+  for(const it of items){let t,m,chip,act=null;
+    if(it.kind==="lease"){const l=it.l;chip=h("span",{class:"chip s-"+(l.movedOut?"idle":"ok")},l.renewed?"갱신 계약":"입주 계약");
+      t=l.tenant+" · "+l.kind;m=terms(l)+" · "+dots(l.start)+" ~ "+dots(l.end)+(l.memo?" · "+l.memo:"");
+      act=h("button",{class:"btn small",type:"button",onclick:()=>openLease(l)},"수정");}
+    else if(it.kind==="out"){const l=it.l;chip=h("span",{class:"chip s-idle"},"퇴거");t=l.tenant+" 퇴거";m=l.outMemo||"";}
+    else{const e=it.e;chip=h("span",{class:"chip "+({수리:"s-warn",민원:"s-late",입금:"s-ok",연락:"s-notice"}[e.kind]||"s-idle")},e.kind);
+      t=e.text;m=Number(e.amount)?man(e.amount)+"원":"";
+      act=h("button",{class:"btn small",type:"button",onclick:()=>openEvent(e)},"수정");}
+    ul.append(h("li",null,h("div",{class:"d"},dots(it.date)),h("div",{style:"min-width:0"},chip," ",h("span",{class:"t"},t),m?h("div",{class:"m"},m):null),act||h("span")));}
+  return ul;}
+
+function renderCalendar(){const rows=unitsAll().map(u=>{const l=currentLease(u);return{u,l,d:l?daysTo(l.end):null};});
+  rows.sort((a,b)=>(a.d==null?1e9:a.d)-(b.d==null?1e9:b.d));
+  $("calBody").replaceChildren(...rows.map(r=>{const st=statusOf(r.l);
+    return h("tr",{class:"click",tabindex:"0",onclick:()=>select(r.u),onkeydown:e=>{if(e.key==="Enter")select(r.u);}},
+      h("td",null,h("b",null,r.u)),h("td",null,r.l?r.l.tenant:"-"),h("td",null,r.l?terms(r.l):"-"),
+      h("td",{class:"num",style:"font-size:13px"},r.l?dots(r.l.start)+" ~ "+dots(r.l.end):"-"),
+      h("td",{class:"r"},r.l?remain(r.d):"-"),h("td",null,h("span",{class:"chip s-"+st.c},st.t)));}));}
+
+/* ---------- 데이터 반영 ---------- */
+function applyData(d){if(!d)return;
+  S.config=(d.config&&Array.isArray(d.config.layout)&&d.config.layout.length)?d.config:DEFAULT_CONFIG;
+  S.leases=d.leases||[];S.events=d.events||[];
+  if(S.selected&&!unitsAll().includes(S.selected))S.selected=null;
+  autoPick();render();}
+function autoPick(){if(S.autoPicked)return;S.autoPicked=true;
+  let best=null,bd=1e9;for(const u of unitsAll()){const l=currentLease(u);if(!l)continue;const d=daysTo(l.end);if(d!=null&&d<bd){bd=d;best=u;}}
+  if(!S.selected)S.selected=best||unitsAll()[0]||null;}
+
+let tt;function toast(msg){let el=document.querySelector(".toast");if(!el){el=h("div",{class:"toast",role:"status"});document.body.append(el);}
+  el.textContent=msg;el.hidden=false;clearTimeout(tt);tt=setTimeout(()=>{el.hidden=true;},3500);}
+function handleErr(e){const c=errCode(e);console.error(e);
+  if(c==="BAD_PIN"||c==="LOCKED"){logout(ERR[c]);return;}
+  if(c==="NOT_FOUND"){refresh();}
+  toast(ERR[c]);}
+
+let busyN=0;
+function write(fn,...args){busyN++;$("busy").hidden=false;
+  return api(fn,...args).then(d=>{applyData(d);return true;}).catch(e=>{handleErr(e);return false;})
+    .finally(()=>{busyN--;if(!busyN)$("busy").hidden=true;});}
+function refresh(){return api("getAll").then(applyData).catch(handleErr);}
+
+/* ---------- 로그인 ---------- */
+function showLogin(msg){$("app").hidden=true;$("login").hidden=false;$("loginErr").textContent=msg||"";$("pinInput").value="";setTimeout(()=>$("pinInput").focus(),0);}
+function logout(msg){S.pin=null;store.set(null);document.querySelectorAll("dialog[open]").forEach(d=>d.close());showLogin(msg);}
+$("fLogin").addEventListener("submit",ev=>{ev.preventDefault();const pin=$("pinInput").value.trim();if(!pin)return;
+  $("loginBtn").disabled=true;$("loginErr").textContent="";S.pin=pin;
+  api("getAll").then(d=>{if($("pinRemember").checked)store.set(pin);$("login").hidden=true;$("app").hidden=false;applyData(d);})
+    .catch(e=>{S.pin=null;const c=errCode(e);$("loginErr").textContent=ERR[c];})
+    .finally(()=>{$("loginBtn").disabled=false;});});
+$("btnLogout").addEventListener("click",()=>logout("잠갔어요. 다시 열려면 비밀번호를 넣어 주세요."));
+$("btnRefresh").addEventListener("click",()=>refresh().then(()=>toast("최신 내용으로 바꿨어요")));
+
+/* ---------- 입력 창 ---------- */
+document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>b.closest("dialog").close()));
+function fillUnits(sel,val){sel.replaceChildren(...unitsAll().map(u=>h("option",{value:u},u+"호")));if(val)sel.value=val;}
+function submitting(form,on){form.querySelectorAll("button").forEach(b=>b.disabled=on);}
+
+let editLease=null,pendingRenewOf=null;
+function openLease(l,unit,preset){editLease=l;const x=l||preset||{};fillUnits($("lUnit"),x.unit||unit||S.selected);
+  $("fLeaseTitle").textContent=l?(l.unit+"호 계약 수정"):(preset?"재계약 등록":"새 계약 등록");
+  $("lKind").value=x.kind||"월세";$("lTenant").value=x.tenant||"";$("lPhone").value=x.phone||"";
+  $("lDeposit").value=x.deposit??"";$("lRent").value=x.rent??"";$("lFee").value=x.fee??"";$("lPayDay").value=x.payDay??"";
+  $("lStart").value=x.start||"";$("lEnd").value=x.end||"";$("lOut").value=(l&&l.movedOut)||"";$("lRenew").checked=!!x.renewed;$("lMemo").value=x.memo||"";
+  const del=$("lDelete");del.hidden=!l;del.textContent="이 계약 삭제";del.dataset.arm="";
+  $("dlgLease").showModal();}
+$("dlgLease").addEventListener("close",()=>{pendingRenewOf=null;});
+$("lStart").addEventListener("change",()=>{if($("lEnd").value)return;const s=pd($("lStart").value);if(!s)return;
+  $("lEnd").value=iso(new Date(s.getFullYear()+2,s.getMonth(),s.getDate()-1));});
+$("lDelete").addEventListener("click",async e=>{const b=e.currentTarget;if(!b.dataset.arm){b.dataset.arm="1";b.textContent="한 번 더 누르면 삭제돼요";return;}
+  submitting($("fLease"),true);const ok=await write("deleteItem","lease",editLease.id);submitting($("fLease"),false);
+  if(ok){$("dlgLease").close();toast("계약을 삭제했어요");}});
+$("fLease").addEventListener("submit",async ev=>{ev.preventDefault();
+  const num=id=>{const v=$(id).value;return v===""?null:Number(v);};
+  const s=$("lStart").value,e=$("lEnd").value;if(s&&e&&e<s){toast("만료일이 시작일보다 빨라요. 날짜를 확인해 주세요.");return;}
+  const data={id:editLease?editLease.id:"",unit:$("lUnit").value,kind:$("lKind").value,tenant:$("lTenant").value.trim(),phone:$("lPhone").value.trim(),
+    deposit:num("lDeposit"),rent:num("lRent"),fee:num("lFee"),payDay:num("lPayDay"),
+    start:s,end:e,movedOut:$("lOut").value||"",renewed:$("lRenew").checked,memo:$("lMemo").value.trim(),
+    paid:(editLease&&editLease.paid)||{},outMemo:(editLease&&editLease.outMemo)||""};
+  const closePrev=(!editLease&&pendingRenewOf&&pendingRenewOf.unit===data.unit)?pendingRenewOf.id:"";
+  submitting(ev.target,true);const ok=await write("saveLease",data,closePrev);submitting(ev.target,false);
+  if(ok){const wasEdit=!!editLease;S.selected=data.unit;$("dlgLease").close();render();toast(wasEdit?"계약을 고쳤어요":"계약을 등록했어요");}});
+function renewFrom(l){const e=pd(l.end)||today;const s=new Date(e.getFullYear(),e.getMonth(),e.getDate()+1);
+  openLease(null,l.unit,{unit:l.unit,kind:l.kind,tenant:l.tenant,phone:l.phone,deposit:l.deposit,rent:l.rent,fee:l.fee,payDay:l.payDay,
+    start:iso(s),end:iso(new Date(s.getFullYear()+2,s.getMonth(),s.getDate()-1)),renewed:false,memo:""});
+  pendingRenewOf=l;}
+
+let editEvent=null;
+function openEvent(e,unit){editEvent=e;const x=e||{};fillUnits($("eUnit"),x.unit||unit||S.selected);
+  $("fEventTitle").textContent=e?"기록 수정":"기록 추가";$("eDate").value=x.date||iso(today);$("eKind").value=x.kind||"수리";
+  $("eAmount").value=x.amount??"";$("eText").value=x.text||"";const del=$("eDelete");del.hidden=!e;del.textContent="이 기록 삭제";del.dataset.arm="";
+  $("dlgEvent").showModal();}
+$("eDelete").addEventListener("click",async ev=>{const b=ev.currentTarget;if(!b.dataset.arm){b.dataset.arm="1";b.textContent="한 번 더 누르면 삭제돼요";return;}
+  submitting($("fEvent"),true);const ok=await write("deleteItem","event",editEvent.id);submitting($("fEvent"),false);
+  if(ok){$("dlgEvent").close();toast("기록을 삭제했어요");}});
+$("fEvent").addEventListener("submit",async ev=>{ev.preventDefault();
+  const data={id:editEvent?editEvent.id:"",unit:$("eUnit").value,date:$("eDate").value,kind:$("eKind").value,
+    amount:$("eAmount").value===""?null:Number($("eAmount").value),text:$("eText").value.trim()};
+  submitting(ev.target,true);const ok=await write("saveEvent",data);submitting(ev.target,false);
+  if(ok){$("dlgEvent").close();toast("기록을 저장했어요");}});
+
+let outLease=null;
+function openOut(l){outLease=l;$("outDesc").textContent=l.unit+"호 "+l.tenant+" 님의 계약을 끝내고 공실로 표시해요. 계약 기록은 이력에 남아요.";
+  const d=daysTo(l.end);$("oDate").value=d!=null&&d<=0?l.end:iso(today);$("oMemo").value="";$("dlgOut").showModal();}
+$("fOut").addEventListener("submit",async ev=>{ev.preventDefault();
+  submitting(ev.target,true);const ok=await write("moveOut",outLease.id,$("oDate").value,$("oMemo").value.trim());submitting(ev.target,false);
+  if(ok){$("dlgOut").close();toast("퇴거 처리했어요");}});
+
+let payBusy=false;
+async function togglePaid(l,k){if(payBusy)return;payBusy=true;
+  await write("setPaid",l.id,k,!(l.paid&&l.paid[k]));payBusy=false;}
+
+function layoutToText(layout){return layout.map(f=>(f.floor||"")+"층: "+((f.units&&f.units.length)?f.units.join(", "):(f.label||""))).join("\n");}
+function parseLayout(t){const out=[];for(const raw of t.split(/\n/)){const line=raw.trim();if(!line)continue;
+  const m=line.match(/^([Bb]?\d+)\s*층?\s*[:：]\s*(.*)$/);if(!m)return null;const rest=m[2].trim();
+  const parts=rest.split(/[,，\s]+/).filter(Boolean);
+  if(parts.length&&parts.every(p=>/^[A-Za-z0-9-]+$/.test(p)&&/\d/.test(p)))out.push({floor:m[1].toUpperCase(),units:parts});
+  else out.push({floor:m[1].toUpperCase(),units:[],label:rest});}
+  return out.length?out:null;}
+$("btnSettings").addEventListener("click",()=>{$("sName").value=S.config.name||"";$("sAddr").value=S.config.address||"";$("sInfo").value=S.config.info||"";
+  $("sLayout").value=layoutToText(S.config.layout);$("dlgSet").showModal();});
+$("fSet").addEventListener("submit",async ev=>{ev.preventDefault();const layout=parseLayout($("sLayout").value);
+  if(!layout){toast("층별 구성을 읽지 못했어요. ‘5층: 501, 502’처럼 적어 주세요.");return;}
+  submitting(ev.target,true);
+  const ok=await write("saveConfig",{name:$("sName").value.trim()||"임대장부",address:$("sAddr").value.trim(),info:$("sInfo").value.trim(),layout});
+  submitting(ev.target,false);if(ok){$("dlgSet").close();toast("건물 설정을 저장했어요");}});
+$("btnNewLease").addEventListener("click",()=>openLease(null,S.selected));
+
+/* 다른 가족이 고친 내용을 1분마다 가져와요 (입력 중일 땐 건너뜀) */
+setInterval(()=>{if(!S.pin||document.visibilityState!=="visible"||busyN||document.querySelector("dialog[open]"))return;
+  api("getAll").then(applyData).catch(()=>{});},60000);
+
+/* ---------- 시작 ---------- */
+const saved=store.get();
+if(saved){S.pin=saved;$("status").hidden=false;$("status").textContent="장부를 불러오는 중…";$("app").hidden=false;render();
+  api("getAll").then(d=>{$("status").hidden=true;applyData(d);})
+    .catch(e=>{$("status").hidden=true;const c=errCode(e);if(c==="BAD_PIN"||c==="LOCKED")logout(ERR[c]);else{$("status").hidden=false;$("status").textContent=ERR[c];}});}
+else showLogin();
+})();
+</script>
+</body>
+</html>
