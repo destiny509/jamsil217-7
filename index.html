@@ -217,6 +217,42 @@ label.chk input{width:18px;height:18px;accent-color:var(--accent)}
 .login h1{font-size:26px;font-weight:800}
 .login .err{color:var(--late);font-size:14px;margin:0;min-height:1.2em}
 .busy{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:12px;color:var(--ink-2);z-index:40}
+/* 수입·지출 장부 */
+.card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px 20px;flex-wrap:wrap}
+.yearpick{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.yearpick select{font:inherit;font-size:15px;font-weight:700;color:var(--ink);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 10px}
+.row.mact{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 16px}
+.msum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.msum>div{padding:14px 16px;border-left:1px solid var(--line);min-width:0}
+.msum>div:first-child{border-left:0}
+.msum .k{font-size:13px;font-weight:500;color:var(--ink-2)}
+.msum .big{font-family:var(--f-display);font-weight:800;font-size:24px;line-height:1.25;font-variant-numeric:tabular-nums;margin:2px 0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msum .net.neg{color:var(--late)}
+.msum ul{list-style:none;margin:0;padding:0;font-size:13px}
+.msum li{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-variant-numeric:tabular-nums}
+.msum li span:first-child{color:var(--ink-2)}
+.msum details{margin-top:6px;font-size:13px}
+.msum summary{cursor:pointer;color:var(--accent);font-weight:600;min-height:28px;display:flex;align-items:center}
+.mwarn{margin:12px 0 0;padding:10px 14px;border-radius:10px;background:var(--warn-bg);color:var(--ink);font-size:13px}
+.mtbl td.c-amt{text-align:right;font-weight:600;white-space:nowrap}
+.mtbl td.c-amt.in{color:var(--ok)}
+.mtbl .sub{display:block;font-size:12px;color:var(--ink-2)}
+@media (max-width:860px){.msum{grid-template-columns:minmax(0,1fr)}.msum>div{border-left:0;border-top:1px solid var(--line)}.msum>div:first-child{border-top:0}}
+@media (max-width:640px){
+  .mtbl tr.click{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"text amt" "meta proof"}
+  .mtbl td.c-date,.mtbl td.c-unit2,.mtbl td.c-cat{display:none!important}
+  .mtbl td.c-text{grid-area:text;font-weight:600}
+  .mtbl td.c-amt{grid-area:amt}
+  .mtbl td.c-meta{grid-area:meta;display:block!important;font-size:12px;color:var(--ink-2)}
+  .mtbl td.c-proof{grid-area:proof;font-size:12px;color:var(--ink-2);text-align:right}}
+.mtbl td.c-meta{display:none}
+.unit-money{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.unit-money .full{grid-column:1/-1}
+.unit-money .big{font-family:var(--f-display);font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
+.unit-money ul{list-style:none;margin:4px 0 0;padding:0;font-size:13px}
+.unit-money li{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.unit-money li:first-child{border-top:0}
+
 /* 불러오는 중 자리 표시 */
 .skel{background:var(--surface-2);border-radius:8px;color:transparent!important;animation:skel 1.4s ease-in-out infinite}
 .stat .v.skel{width:55%;height:30px;margin-top:6px;border-radius:6px}
@@ -281,7 +317,49 @@ label.chk input{width:18px;height:18px;accent-color:var(--accent)}
       <tbody id="calBody"></tbody>
     </table></div>
   </section>
+
+  <section class="card" id="moneyCard">
+    <div class="card-head">
+      <div>
+        <h2>수입·지출 장부</h2>
+        <p class="note lead">연말 임대소득 신고용이에요. 월세와 관리비는 입금 표시한 달만큼 자동으로 들어가요. 수리비, 공용 전기, 보험료, 재산세 같은 지출은 ‘지출 추가’로 영수증 종류와 함께 남겨 주세요.</p>
+      </div>
+      <label class="yearpick">연도<select id="mYear"></select></label>
+    </div>
+    <div class="row mact">
+      <button class="btn primary" type="button" id="btnAddExpense">지출 추가</button>
+      <button class="btn" type="button" id="btnAddIncome">기타 수입 추가</button>
+      <button class="btn ghost" type="button" id="btnExport">엑셀로 내려받기</button>
+    </div>
+    <div id="mSummary"></div>
+    <h3 class="sect-t" style="margin-top:20px">직접 적은 내역</h3>
+    <div class="tbl-wrap"><table class="mtbl">
+      <thead><tr><th>날짜</th><th>호수</th><th>분류</th><th>내용</th><th>증빙</th><th class="r">금액</th></tr></thead>
+      <tbody id="mBody"></tbody>
+    </table></div>
+  </section>
 </div>
+
+<dialog id="dlgMoney"><form id="fMoney" method="dialog">
+  <h3 id="fMoneyTitle">지출 추가</h3>
+  <div class="fgrid">
+    <label class="f">구분<select id="mType"><option>지출</option><option>수입</option></select></label>
+    <label class="f">날짜<input id="mDate" type="date" required></label>
+    <label class="f">호수<select id="mUnit"></select></label>
+    <label class="f">분류<select id="mCat"></select></label>
+    <label class="f" id="mItemWrap">시설물<select id="mItem"></select></label>
+    <label class="f">금액 (원)<input id="mAmount" type="number" min="0" step="1" inputmode="numeric" required placeholder="예: 187000"></label>
+    <label class="f full">내용<input id="mText" required autocomplete="off" placeholder="예: 보일러 순환펌프 교체"></label>
+    <label class="f">거래처 (선택)<input id="mVendor" autocomplete="off" placeholder="예: OO설비"></label>
+    <label class="f" id="mProofWrap">증빙<select id="mProof"></select></label>
+    <label class="f full">메모 (선택)<textarea id="mMemo" placeholder="영수증 보관 위치, 세입자 부담 여부 등"></textarea></label>
+  </div>
+  <p class="hint" id="mProofHint" style="margin:0" hidden>증빙이 없으면 신고할 때 비용으로 인정받기 어려울 수 있어요. 카드 결제나 현금영수증을 받아 두면 좋아요.</p>
+  <div class="dlg-foot">
+    <button class="btn danger" type="button" id="mDelete" hidden>이 내역 삭제</button>
+    <div class="r"><button class="btn" type="button" data-close>취소</button><button class="btn primary" type="submit">저장</button></div>
+  </div>
+</form></dialog>
 
 <dialog id="dlgLease"><form id="fLease" method="dialog">
   <h3 id="fLeaseTitle">새 계약 등록</h3>
@@ -315,6 +393,7 @@ label.chk input{width:18px;height:18px;accent-color:var(--accent)}
     <label class="f">금액 (만원, 선택)<input id="eAmount" type="number" min="0" step="0.1" inputmode="decimal"></label>
     <label class="f full">내용<textarea id="eText" required placeholder="예: 욕실 수전 교체, 업체 OO설비"></textarea></label>
   </div>
+  <p class="hint" style="margin:0">돈이 든 수리는 ‘지출 추가’로 남겨야 연말 수입·지출 장부에 들어가요.</p>
   <div class="dlg-foot">
     <button class="btn danger" type="button" id="eDelete" hidden>이 기록 삭제</button>
     <div class="r"><button class="btn" type="button" data-close>취소</button><button class="btn primary" type="submit">저장</button></div>
@@ -343,7 +422,7 @@ label.chk input{width:18px;height:18px;accent-color:var(--accent)}
 (function(){
 "use strict";
 const DEFAULT_CONFIG={name:"임대장부",address:"",info:"",layout:[{floor:"2",units:["201","202"]},{floor:"1",units:["101","102"]}]};
-const S={config:DEFAULT_CONFIG,leases:[],events:[],selected:null,autoPicked:false,pin:null,loading:false};
+const S={config:DEFAULT_CONFIG,leases:[],events:[],money:[],mYear:null,selected:null,autoPicked:false,pin:null,loading:false};
 const $=id=>document.getElementById(id);
 
 /* ---------- 서버 연결 ---------- */
@@ -407,7 +486,7 @@ function remain(d){if(d==null)return"";if(d<0)return(-d)+"일 지남";const mo=M
 function isMonthly(l){return l&&l.kind!=="전세"&&Number(l.rent)>0;}
 
 /* ---------- 그리기 ---------- */
-function render(){renderHeader();renderStats();renderBuilding();renderPanel();renderCalendar();}
+function render(){renderHeader();renderStats();renderBuilding();renderPanel();renderCalendar();renderMoney();}
 function renderHeader(){$("bname").textContent=S.config.name||"임대장부";
   $("baddr").textContent=[S.config.address,S.config.info,"오늘 "+dots(iso(today))+" 기준"].filter(Boolean).join(" · ");
   document.title=(S.config.name||"")+" 임대장부";}
@@ -468,6 +547,7 @@ function renderPanel(){const p=$("panel");const u=S.selected;
         h("div",{class:"dday",style:"color:var(--"+(st.c==="ok"?"ink":st.c)+")"},d<0?(-d)+"일":"D-"+d)):null),
     h("div",{class:"row"},
       h("button",{class:"btn small primary",type:"button",onclick:()=>openLease(null,u)},"새 계약"),
+      h("button",{class:"btn small",type:"button",onclick:()=>openMoney(null,"지출",u)},"지출 추가"),
       h("button",{class:"btn small",type:"button",onclick:()=>openEvent(null,u)},"기록 추가")));
   const kids=[head];
   if(l){
@@ -484,6 +564,7 @@ function renderPanel(){const p=$("panel");const u=S.selected;
       h("button",{class:"btn small",type:"button",onclick:()=>renewFrom(l)},"재계약 등록")));
     kids.push(h("section",null,h("h3",{class:"sect-t"},"지금 계약"),card));
   } else kids.push(h("section",null,h("h3",{class:"sect-t"},"지금 계약"),h("p",{class:"empty"},"공실이에요. "+lastOutText(u)+".")));
+  kids.push(unitMoney(u));
   kids.push(h("section",null,h("h3",{class:"sect-t"},"거주 타임라인"),gantt(u)));
   kids.push(h("section",null,h("h3",{class:"sect-t"},"전체 이력"),history(u)));
   p.replaceChildren(...kids);
@@ -516,6 +597,7 @@ function gantt(u){const ls=S.leases.filter(l=>l.unit===u&&pd(l.start)).sort((a,b
 function history(u){const items=[];
   for(const l of S.leases.filter(x=>x.unit===u)){items.push({date:l.start,kind:"lease",l});if(l.movedOut)items.push({date:l.movedOut,kind:"out",l});}
   for(const e of S.events.filter(x=>x.unit===u))items.push({date:e.date,kind:"event",e});
+  for(const m of S.money.filter(x=>x.unit===u))items.push({date:m.date,kind:"money",m});
   items.sort((a,b)=>(b.date||"").localeCompare(a.date||""));
   if(!items.length)return h("p",{class:"empty"},"기록이 없어요. 수리, 민원, 연락 내용을 ‘기록 추가’로 남겨 두면 여기에 쌓여요.");
   const ul=h("ul",{class:"hist"});
@@ -524,6 +606,9 @@ function history(u){const items=[];
       t=l.tenant+" · "+l.kind;m=terms(l)+" · "+dots(l.start)+" ~ "+dots(l.end)+(l.memo?" · "+l.memo:"");
       act=h("button",{class:"btn small",type:"button",onclick:()=>openLease(l)},"수정");}
     else if(it.kind==="out"){const l=it.l;chip=h("span",{class:"chip s-idle"},"퇴거");t=l.tenant+" 퇴거";m=l.outMemo||"";}
+    else if(it.kind==="money"){const x=it.m;chip=h("span",{class:"chip "+(x.type==="수입"?"s-ok":"s-warn")},x.type);
+      t=(x.item?x.item+" · ":"")+x.text;m=won(x.amount)+" · "+x.category+(x.proof?" · "+x.proof:"")+(x.vendor?" · "+x.vendor:"");
+      act=h("button",{class:"btn small",type:"button",onclick:()=>openMoney(x)},"수정");}
     else{const e=it.e;chip=h("span",{class:"chip "+({수리:"s-warn",민원:"s-late",입금:"s-ok",연락:"s-notice"}[e.kind]||"s-idle")},e.kind);
       t=e.text;m=Number(e.amount)?man(e.amount)+"원":"";
       act=h("button",{class:"btn small",type:"button",onclick:()=>openEvent(e)},"수정");}
@@ -539,12 +624,132 @@ function renderCalendar(){if(S.loading){$("calBody").replaceChildren();return;}
       h("td",{class:"c-period"},r.l?dots(r.l.start)+" ~ "+dots(r.l.end):""),
       h("td",{class:"r c-left"},r.l?remain(r.d):""),h("td",{class:"c-st"},h("span",{class:"chip s-"+st.c},st.t)));}));}
 
+/* ---------- 수입·지출 (금액은 원 단위. 계약의 월세·관리비는 만원 단위라 바꿔서 계산) ---------- */
+const EXP_CATS=["수선비","시설 교체·구입","전기·수도·가스","청소·관리","보험료","세금과공과","이자비용","중개수수료","기타 지출"];
+const INC_CATS=["주차비","기타 수입"];
+const ITEMS=["","보일러","에어컨","수도·배관","전기·조명","창호·문","도배·장판","욕실·주방","가전","기타"];
+const PROOFS=["카드","현금영수증","세금계산서","계산서","간이영수증","계좌이체만","없음"];
+const WEAK_PROOF=["간이영수증","계좌이체만","없음"];
+function won(n){return Math.round(Number(n)||0).toLocaleString("ko-KR")+"원";}
+function unitLabel(u){return u?u+"호":"건물 공용";}
+function total(a){return a.reduce((s,x)=>s+(Number(x.amount)||0),0);}
+function byKey(a,f){const o={};for(const x of a){const k=f(x);o[k]=(o[k]||0)+(Number(x.amount)||0);}return Object.entries(o).sort((p,q)=>q[1]-p[1]);}
+function inYear(s,y){return (s||"").slice(0,4)===String(y);}
+/* 1~5월에는 신고할 작년 장부를 먼저 보여줘요 */
+function defaultYear(){return today.getMonth()<5?today.getFullYear()-1:today.getFullYear();}
+
+/* 입금 표시한 달마다 월세·관리비 수입을 자동으로 만들어요 */
+function rentRows(y){const out=[];
+  for(const l of S.leases){if(l.kind==="전세")continue;const rent=Number(l.rent)||0,fee=Number(l.fee)||0;if(!rent&&!fee)continue;
+    for(const k of Object.keys(l.paid||{})){if(!l.paid[k]||!inYear(k,y))continue;
+      const[yy,mm]=k.split("-").map(Number);const last=new Date(yy,mm,0).getDate();
+      const date=k+"-"+String(Math.min(Number(l.payDay)||1,last)).padStart(2,"0");
+      const base={date,type:"수입",unit:l.unit,item:"",vendor:l.tenant,proof:"계좌입금",memo:"",auto:true};
+      if(rent)out.push(Object.assign({},base,{category:"월세",text:l.tenant+" "+mm+"월 월세",amount:Math.round(rent*10000)}));
+      if(fee)out.push(Object.assign({},base,{category:"관리비",text:l.tenant+" "+mm+"월 관리비",amount:Math.round(fee*10000)}));}}
+  return out;}
+
+function renderMoney(){
+  const ys=new Set([today.getFullYear(),defaultYear()]);
+  for(const m of S.money)if(m.date)ys.add(Number(m.date.slice(0,4)));
+  for(const l of S.leases)for(const k in (l.paid||{}))ys.add(Number(k.slice(0,4)));
+  const list=[...ys].filter(Boolean).sort((a,b)=>b-a);
+  if(!S.mYear||!list.includes(S.mYear))S.mYear=defaultYear();
+  $("mYear").replaceChildren(...list.map(y=>h("option",{value:String(y)},y+"년")));$("mYear").value=String(S.mYear);
+  if(S.loading){$("mSummary").replaceChildren(h("div",{class:"skel",style:"height:150px"}));$("mBody").replaceChildren();return;}
+  const y=S.mYear,auto=rentRows(y),manual=S.money.filter(m=>inYear(m.date,y));
+  const rent=total(auto.filter(r=>r.category==="월세")),fee=total(auto.filter(r=>r.category==="관리비"));
+  const incM=manual.filter(m=>m.type==="수입"),exp=manual.filter(m=>m.type!=="수입");
+  const inc=rent+fee+total(incM),out=total(exp),net=inc-out;
+  const li=(k,v)=>h("li",null,h("span",null,k),h("span",null,won(v)));
+  const perUnit=byKey(auto,r=>r.unit).sort((a,b)=>a[0].localeCompare(b[0],"ko",{numeric:true}));
+  const sum=h("div",{class:"msum"},
+    h("div",null,h("div",{class:"k"},y+"년 수입"),h("div",{class:"big"},won(inc)),
+      h("ul",null,li("월세 (입금 표시 기준)",rent),fee?li("관리비 (입금 표시 기준)",fee):null,...byKey(incM,m=>m.category).map(([k,v])=>li(k,v))),
+      perUnit.length?h("details",null,h("summary",null,"호수별 월세·관리비 보기"),h("ul",null,...perUnit.map(([k,v])=>li(k+"호",v)))):null),
+    h("div",null,h("div",{class:"k"},y+"년 지출"),h("div",{class:"big"},won(out)),
+      exp.length?h("ul",null,...byKey(exp,m=>m.category).map(([k,v])=>li(k,v))):h("p",{class:"empty",style:"padding:0"},"아직 적은 지출이 없어요.")),
+    h("div",null,h("div",{class:"k"},"수입 − 지출"),h("div",{class:"big net"+(net<0?" neg":"")},won(net)),
+      h("p",{class:"hint",style:"margin:0"},"신고할 때 실제로 비용으로 인정되는 금액은 세무사나 홈택스 안내로 확인해 주세요.")));
+  const notes=[];
+  const weak=exp.filter(m=>WEAK_PROOF.includes(m.proof));
+  if(weak.length)notes.push(h("p",{class:"mwarn"},"증빙이 약한 지출이 "+weak.length+"건("+won(total(weak))+") 있어요. 카드 전표나 현금영수증을 받을 수 있으면 받아 두세요."));
+  const oldRep=S.events.filter(e=>e.kind==="수리"&&Number(e.amount)>0&&inYear(e.date,y));
+  if(oldRep.length)notes.push(h("p",{class:"mwarn"},"‘기록’에만 적힌 수리비가 "+oldRep.length+"건(합계 "+man(total(oldRep))+"원) 있어요. 이 장부에는 들어가지 않으니, 신고에 넣으려면 ‘지출 추가’로 옮겨 주세요."));
+  $("mSummary").replaceChildren(sum,...notes);
+  const rows=manual.slice().sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+  $("mBody").replaceChildren(...(rows.length?rows.map(m=>{const cat=m.category+(m.item?" · "+m.item:"");
+    return h("tr",{class:"click",tabindex:"0",onclick:()=>openMoney(m),onkeydown:e=>{if(e.key==="Enter")openMoney(m);}},
+      h("td",{class:"c-date"},dots(m.date)),h("td",{class:"c-unit2"},unitLabel(m.unit)),h("td",{class:"c-cat"},cat),
+      h("td",{class:"c-text"},m.text,m.vendor?h("span",{class:"sub"},m.vendor):null),
+      h("td",{class:"c-proof"},m.type==="수입"?"":(m.proof||"")),
+      h("td",{class:"c-amt"+(m.type==="수입"?" in":"")},(m.type==="수입"?"+":"")+won(m.amount)),
+      h("td",{class:"c-meta"},dots(m.date)+" · "+unitLabel(m.unit)+" · "+cat));})
+    :[h("tr",null,h("td",{colspan:"6",class:"empty"},y+"년에 직접 적은 내역이 없어요. 수리비나 공용 지출을 ‘지출 추가’로 남겨 주세요."))]));}
+
+function unitMoney(u){const y=today.getFullYear();
+  const auto=rentRows(y).filter(r=>r.unit===u),mine=S.money.filter(m=>m.unit===u&&inYear(m.date,y));
+  const exp=mine.filter(m=>m.type!=="수입"),inc=total(auto)+total(mine.filter(m=>m.type==="수입"));
+  return h("section",null,h("h3",{class:"sect-t"},y+"년 이 세대 수입·지출"),
+    h("div",{class:"unit-money"},
+      h("div",{class:"kv"},h("div",{class:"k"},"수입"),h("div",{class:"big"},won(inc))),
+      h("div",{class:"kv"},h("div",{class:"k"},"지출"),h("div",{class:"big"},won(total(exp)))),
+      exp.length?h("div",{class:"full"},h("div",{class:"k",style:"font-size:12px;color:var(--ink-2)"},"시설물·분류별 지출"),
+        h("ul",null,...byKey(exp,m=>m.item||m.category).map(([k,v])=>h("li",null,h("span",null,k+" ("+exp.filter(m=>(m.item||m.category)===k).length+"건)"),h("span",null,won(v))))))
+      :h("p",{class:"empty full",style:"padding:0"},"올해 이 세대에 적은 지출이 없어요.")));}
+
+let editMoney=null;
+function fillSel(sel,arr,val){sel.replaceChildren(...arr.map(v=>h("option",{value:v},v||"선택 안 함")));if(val!=null)sel.value=val;if(sel.selectedIndex<0)sel.selectedIndex=0;}
+function syncMoneyForm(){const t=$("mType").value;fillSel($("mCat"),t==="수입"?INC_CATS:EXP_CATS,$("mCat").value);
+  $("mItemWrap").hidden=t==="수입";$("mProofWrap").hidden=t==="수입";
+  $("mProofHint").hidden=t==="수입"||!WEAK_PROOF.includes($("mProof").value);
+  $("fMoneyTitle").textContent=editMoney?"내역 수정":t+" 추가";}
+function openMoney(m,type,unit){editMoney=m||null;const x=m||{};
+  $("mUnit").replaceChildren(h("option",{value:""},"건물 공용"),...unitsAll().map(u=>h("option",{value:u},u+"호")));
+  $("mUnit").value=x.unit!=null?x.unit:(unit||"");
+  $("mType").value=x.type||type||"지출";
+  fillSel($("mCat"),$("mType").value==="수입"?INC_CATS:EXP_CATS,x.category||null);
+  fillSel($("mItem"),ITEMS,x.item||"");fillSel($("mProof"),PROOFS,x.proof||"카드");
+  $("mDate").value=x.date||iso(today);$("mAmount").value=x.amount??"";$("mText").value=x.text||"";$("mVendor").value=x.vendor||"";$("mMemo").value=x.memo||"";
+  const del=$("mDelete");del.hidden=!m;del.textContent="이 내역 삭제";del.dataset.arm="";
+  syncMoneyForm();$("dlgMoney").showModal();}
+$("mType").addEventListener("change",syncMoneyForm);
+$("mProof").addEventListener("change",syncMoneyForm);
+$("btnAddExpense").addEventListener("click",()=>openMoney(null,"지출"));
+$("btnAddIncome").addEventListener("click",()=>openMoney(null,"수입"));
+$("mYear").addEventListener("change",e=>{S.mYear=Number(e.target.value);renderMoney();});
+$("fMoney").addEventListener("submit",async ev=>{ev.preventDefault();
+  const amt=Number($("mAmount").value);if(!(amt>0)){toast("금액을 원 단위로 넣어 주세요. 예: 187000");return;}
+  const t=$("mType").value;
+  const data={id:editMoney?editMoney.id:"",date:$("mDate").value,type:t,unit:$("mUnit").value,category:$("mCat").value,
+    item:t==="수입"?"":$("mItem").value,text:$("mText").value.trim(),vendor:$("mVendor").value.trim(),amount:Math.round(amt),
+    proof:t==="수입"?"":$("mProof").value,memo:$("mMemo").value.trim()};
+  const wasEdit=!!editMoney;
+  submitting(ev.target,true);const ok=await write("saveMoney",data);submitting(ev.target,false);
+  if(ok){$("dlgMoney").close();S.mYear=Number(data.date.slice(0,4));renderMoney();toast(wasEdit?"내역을 고쳤어요":t+"을 저장했어요");}});
+$("mDelete").addEventListener("click",async e=>{const b=e.currentTarget;if(!b.dataset.arm){b.dataset.arm="1";b.textContent="한 번 더 누르면 삭제돼요";return;}
+  submitting($("fMoney"),true);const ok=await write("deleteItem","money",editMoney.id);submitting($("fMoney"),false);
+  if(ok){$("dlgMoney").close();toast("내역을 삭제했어요");}});
+
+/* 엑셀에서 바로 열리는 CSV (한글 깨짐 방지 BOM 포함) */
+function csvCell(v){v=v==null?"":String(v);return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
+$("btnExport").addEventListener("click",()=>{const y=S.mYear;
+  const rows=[...rentRows(y),...S.money.filter(m=>inYear(m.date,y))].sort((a,b)=>(a.date||"").localeCompare(b.date||""));
+  const inc=total(rows.filter(r=>r.type==="수입")),out=total(rows.filter(r=>r.type!=="수입"));
+  const lines=[["일자","구분","분류","시설물","호수","내용","거래처","수입금액","지출금액","증빙","메모"],
+    ...rows.map(r=>[r.date,r.type,r.category,r.item||"",unitLabel(r.unit),r.text,r.vendor||"",r.type==="수입"?r.amount:"",r.type==="수입"?"":r.amount,r.proof||"",r.auto?"입금 표시 기준 자동 계산":(r.memo||"")]),
+    [],["합계","","","","","","",inc,out,"",""],["수입-지출","","","","","","",inc-out,"","",""]];
+  const blob=new Blob(["﻿"+lines.map(l=>l.map(csvCell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"});
+  const a=h("a",{href:URL.createObjectURL(blob),download:(S.config.name||"임대장부")+"_"+y+"년_수입지출.csv"});
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  toast(y+"년 수입·지출을 내려받았어요");});
+
 /* ---------- 데이터 반영 ---------- */
 function applyData(d,fromCache){if(!d)return;
   if(!fromCache){$("status").hidden=true;if(store.get())cache.set(d);}
   const hasCfg=d.config&&Array.isArray(d.config.layout)&&d.config.layout.length;
   S.config=hasCfg?d.config:DEFAULT_CONFIG;S.loading=false;
-  S.leases=d.leases||[];S.events=d.events||[];
+  S.leases=d.leases||[];S.events=d.events||[];S.money=d.money||[];
   if(S.selected&&!unitsAll().includes(S.selected))S.selected=null;
   autoPick();render();}
 function autoPick(){if(S.autoPicked)return;S.autoPicked=true;
