@@ -343,7 +343,7 @@ label.chk input{width:18px;height:18px;accent-color:var(--accent)}
 (function(){
 "use strict";
 const DEFAULT_CONFIG={name:"임대장부",address:"",info:"",layout:[{floor:"2",units:["201","202"]},{floor:"1",units:["101","102"]}]};
-const S={config:DEFAULT_CONFIG,leases:[],events:[],selected:null,autoPicked:false,pin:null,loading:false,cfgCached:false};
+const S={config:DEFAULT_CONFIG,leases:[],events:[],selected:null,autoPicked:false,pin:null,loading:false};
 const $=id=>document.getElementById(id);
 
 /* ---------- 서버 연결 ---------- */
@@ -363,9 +363,11 @@ const ERR={BAD_PIN:"비밀번호가 맞지 않아요.",LOCKED:"비밀번호를 �
   NOT_FOUND:"다른 기기에서 이미 지운 항목이에요. 새로고침했어요.",
   OTHER:"서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요."};
 
-/* 건물 이름·층 구성만 이 기기에 기억해서, 다음에 열 때 실제 건물을 바로 그려요 (세입자·금액은 저장하지 않음) */
-const cfgStore={get(){try{const v=JSON.parse(localStorage.getItem("ledgerLayout")||"null");return v&&Array.isArray(v.layout)&&v.layout.length?v:null;}catch(e){return null;}},
-  set(c){try{c?localStorage.setItem("ledgerLayout",JSON.stringify({name:c.name||"",layout:c.layout})):localStorage.removeItem("ledgerLayout");}catch(e){}}};
+/* 마지막으로 받은 장부를 이 기기에 기억해서 열자마자 보여주고, 최신 내용은 뒤에서 받아와요.
+   '이 기기에서 기억하기'를 켠 기기에만 저장하고, '잠그기'를 누르면 지워요. */
+const cache={get(){try{const v=JSON.parse(localStorage.getItem("ledgerCache")||"null");return v&&v.data?v:null;}catch(e){return null;}},
+  set(d){try{d?localStorage.setItem("ledgerCache",JSON.stringify({at:Date.now(),data:d})):localStorage.removeItem("ledgerCache");}catch(e){}}};
+try{localStorage.removeItem("ledgerLayout");}catch(e){}
 const store={get(){try{return localStorage.getItem("ledgerPin");}catch(e){return null;}},
   set(v){try{v?localStorage.setItem("ledgerPin",v):localStorage.removeItem("ledgerPin");}catch(e){}}};
 
@@ -426,9 +428,9 @@ function renderStats(){
     stat("만기 6개월 이내",soon?"tone-notice":null,[String(soon),h("small",null,"세대")],late?h("div",{class:"s tone-late"},"만기 지남 "+late+"세대"):null),
     stat("보증금 합계",null,[man(dep)]));
   function stat(k,tone,v,...extra){return h("div",{class:"stat"},h("div",{class:"k"},k),h("div",{class:"v"+(tone?" "+tone:"")},v),...extra);}}
-function skelWin(no){return h("div",{class:"unit loading","aria-hidden":"true"},no?h("span",{class:"no"},no):h("span",{class:"skel-line",style:"width:40%;height:16px"}),h("span",{class:"skel-line"}),h("span",{class:"skel-line",style:"width:50%"}));}
+function skelWin(){return h("div",{class:"unit loading","aria-hidden":"true"},h("span",{class:"skel-line",style:"width:40%;height:16px"}),h("span",{class:"skel-line"}),h("span",{class:"skel-line",style:"width:50%"}));}
 function renderBuilding(){
-  if(S.loading&&!S.cfgCached){/* 처음 여는 기기: 건물 구성을 모르니 자리만 표시 */
+  if(S.loading){/* 처음 여는 기기: 저장된 장부가 없으니 자리만 표시 */
     const fac=h("div",{class:"facade"});
     for(let i=0;i<4;i++)fac.append(h("div",{class:"floor"},h("div",{class:"flabel"}," "),h("div",{class:"units"},skelWin(),skelWin(),skelWin())));
     $("bld").replaceChildren(h("div",{class:"roof"},h("span",{class:"tank","aria-hidden":"true"})),fac,h("div",{class:"ground"}));return;}
@@ -439,7 +441,6 @@ function renderBuilding(){
       if(isLast){pil=h("div",{class:"pilotis"},h("span",{class:"pillar"}),h("span",{class:"pillar"}),h("span",{class:"pillar"}),h("span",{class:"lbl"},(f.floor?f.floor+"층 · ":"")+(f.label||"")));return;}
       fac.append(h("div",{class:"floor"},h("div",{class:"flabel"},f.floor+"F"),h("div",{class:"units"},h("div",{class:"unit blank"},f.label||""))));return;}
     const row=h("div",{class:"units"});
-    if(S.loading){f.units.forEach(u=>row.append(skelWin(u)));fac.append(h("div",{class:"floor"},h("div",{class:"flabel"},(f.floor||"")+"F"),row));return;}
     f.units.forEach(u=>{const l=currentLease(u),st=statusOf(l);
       row.append(h("button",{type:"button",class:"unit st-"+st.c+(l?"":" vacant"),"aria-pressed":S.selected===u?"true":"false","aria-label":u+"호 "+(l?l.tenant:"공실")+" "+st.t,onclick:()=>select(u)},
         h("span",{class:"no"},u),
@@ -539,9 +540,10 @@ function renderCalendar(){if(S.loading){$("calBody").replaceChildren();return;}
       h("td",{class:"r c-left"},r.l?remain(r.d):""),h("td",{class:"c-st"},h("span",{class:"chip s-"+st.c},st.t)));}));}
 
 /* ---------- 데이터 반영 ---------- */
-function applyData(d){if(!d)return;
+function applyData(d,fromCache){if(!d)return;
+  if(!fromCache){$("status").hidden=true;if(store.get())cache.set(d);}
   const hasCfg=d.config&&Array.isArray(d.config.layout)&&d.config.layout.length;
-  S.config=hasCfg?d.config:DEFAULT_CONFIG;cfgStore.set(hasCfg?d.config:null);S.loading=false;
+  S.config=hasCfg?d.config:DEFAULT_CONFIG;S.loading=false;
   S.leases=d.leases||[];S.events=d.events||[];
   if(S.selected&&!unitsAll().includes(S.selected))S.selected=null;
   autoPick();render();}
@@ -564,7 +566,7 @@ function refresh(){return api("getAll").then(applyData).catch(handleErr);}
 
 /* ---------- 로그인 ---------- */
 function showLogin(msg){$("app").hidden=true;$("login").hidden=false;$("loginErr").textContent=msg||"";$("pinInput").value="";setTimeout(()=>$("pinInput").focus(),0);}
-function logout(msg){S.pin=null;store.set(null);cfgStore.set(null);document.querySelectorAll("dialog[open]").forEach(d=>d.close());showLogin(msg);}
+function logout(msg){S.pin=null;store.set(null);cache.set(null);document.querySelectorAll("dialog[open]").forEach(d=>d.close());showLogin(msg);}
 $("fLogin").addEventListener("submit",ev=>{ev.preventDefault();const pin=$("pinInput").value.trim();if(!pin)return;
   $("loginBtn").disabled=true;$("loginErr").textContent="";S.pin=pin;
   api("getAll").then(d=>{if($("pinRemember").checked)store.set(pin);$("login").hidden=true;$("app").hidden=false;applyData(d);})
@@ -654,10 +656,13 @@ setInterval(()=>{if(!S.pin||document.visibilityState!=="visible"||busyN||documen
 
 /* ---------- 시작 ---------- */
 const saved=store.get();
-if(saved){S.pin=saved;S.loading=true;const cc=cfgStore.get();if(cc){S.config=Object.assign({},DEFAULT_CONFIG,cc);S.cfgCached=true;}
-  $("status").hidden=false;$("status").textContent="장부를 불러오는 중…";$("app").hidden=false;render();
+if(saved){S.pin=saved;const cached=cache.get();$("app").hidden=false;$("status").hidden=false;
+  if(cached){applyData(cached.data,true);$("status").textContent="최신 내용 확인 중…";}
+  else{S.loading=true;$("status").textContent="장부를 불러오는 중…";render();}
   api("getAll").then(d=>{$("status").hidden=true;applyData(d);})
-    .catch(e=>{$("status").hidden=true;const c=errCode(e);if(c==="BAD_PIN"||c==="LOCKED")logout(ERR[c]);else{$("status").hidden=false;$("status").textContent=ERR[c];}});}
+    .catch(e=>{const c=errCode(e);if(c==="BAD_PIN"||c==="LOCKED"){$("status").hidden=true;logout(ERR[c]);return;}
+      if(cached){const t=new Date(cached.at);$("status").textContent="서버에 연결하지 못해서 "+(t.getMonth()+1)+"월 "+t.getDate()+"일 "+t.getHours()+"시 "+String(t.getMinutes()).padStart(2,"0")+"분에 저장된 장부를 보여주고 있어요. 새로고침을 눌러 다시 시도해 주세요.";}
+      else $("status").textContent=ERR[c];});}
 else showLogin();
 })();
 </script>
